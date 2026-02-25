@@ -9,7 +9,9 @@ use worker::{
 };
 #[allow(unused)]
 use worker_sys::console_log;
-use y_sweet_core::{doc_connection::DocConnection, doc_sync::DocWithSyncKv};
+use y_sweet_core::{
+    api_types::Authorization, doc_connection::DocConnection, doc_sync::DocWithSyncKv,
+};
 
 #[durable_object]
 pub struct YServe {
@@ -38,15 +40,20 @@ impl YServe {
                 .try_into()
                 .expect("Should be able to convert timeout interval to i64");
 
-            let doc = DocWithSyncKv::new(doc_id, store, move || {
-                let storage = storage.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    console_log!("Setting alarm.");
-                    if let Err(e) = storage.0.set_alarm(timeout_interval_ms).await {
-                        console_log!("Error setting alarm: {:?}", e);
-                    }
-                });
-            })
+            let doc = DocWithSyncKv::new(
+                doc_id,
+                store,
+                move || {
+                    let storage = storage.clone();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        console_log!("Setting alarm.");
+                        if let Err(e) = storage.0.set_alarm(timeout_interval_ms).await {
+                            console_log!("Error setting alarm: {:?}", e);
+                        }
+                    });
+                },
+                false,
+            )
             .await
             .map_err(|e| format!("Error creating doc: {:?}", e))?;
 
@@ -170,7 +177,7 @@ async fn websocket_connect(req: Request, ctx: RouteContext<&mut YServe>) -> Resu
 
     let connection = {
         let server = server.clone();
-        DocConnection::new(awareness, move |bytes| {
+        DocConnection::new(awareness, Authorization::Full, move |bytes| {
             let uint8_array = Uint8Array::from(bytes);
             let result = server
                 .as_ref()
